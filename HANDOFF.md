@@ -52,8 +52,7 @@ Decisions worth knowing (don't "simplify" these away):
 ```bash
 docker compose up -d --build        # gateway on http://localhost:8090; Postgres on host 5433
 ```
-> Written and `docker compose config`-validated but the images were **never built** (Docker Desktop was too heavy on the
-> author's laptop). First build may need small fixes.
+> The production stack (`docker-compose.prod.yml`) is built and smoke-tested by CI on every push. The local `docker-compose.yml` uses the same images but has not been run on the author's laptop.
 
 **Without Docker** (what was actually used for verification): `dev-infra/` starts embedded Postgres (port 5433 — a
 local Postgres owned 5432) and a KRaft Kafka (random port, printed on start):
