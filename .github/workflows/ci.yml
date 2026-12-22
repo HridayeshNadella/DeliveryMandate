@@ -1,0 +1,90 @@
+name: CI
+
+# Runs on every push and pull request. Free on GitHub (public repos: unlimited minutes).
+# It proves three things: backend tests pass, the Angular app builds, and the real Docker stack
+# (Caddy + frontend + gateway + 5 services + Postgres + Kafka) starts and completes an order.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend build + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # Tests start a real embedded Postgres, so no database needs to be set up here.
+      - run: mvn -B -ntp verify
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: "**/target/surefire-reports/"
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx ng build
+
+  docker-stack:
+    name: Docker stack smoke test
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create a throw-away .env
+        run: |
+          cat > .env <<ENV
+          SITE_ADDRESS=localhost
+          JWT_SECRET=$(openssl rand -hex 32)
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          ADMIN_EMAIL=admin@ci.example
+          ADMIN_PASSWORD=$(openssl rand -hex 12)
+          OWNER_EMAIL=
+          OWNER_PASSWORD=
+          ENV
+      - name: Build and start the production stack
+        run: docker compose -f docker-compose.prod.yml up -d --build
+      - name: Wait until every service is healthy
+        run: |
+          for i in $(seq 1 60); do
+            unhealthy=$(docker compose -f docker-compose.prod.yml ps --format '{{.Name}} {{.Health}}' | grep -v ' healthy$' | grep -vE '^dm-(caddy|gateway-service) ' || true)
+            [ -z "$unhealthy" ] && break
+            echo "waiting for: $unhealthy"; sleep 5
+          done
+          docker compose -f docker-compose.prod.yml ps
+      - name: Smoke test through Caddy (HTTPS, self-signed on localhost)
+        run: |
+          for i in $(seq 1 30); do curl -ksf https://localhost/ >/dev/null && break; sleep 2; done
+          bash deploy/smoke.sh https://localhost
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --no-color --tail=120
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down -v

@@ -1,0 +1,31 @@
+# build output
+target/
+dist/
+.angular/
+out-tsc/
+node_modules/
+
+# local dev infra (embedded Postgres data) and tool state
+dev-infra/dev-infra-data/
+dev-infra/cp.txt
+.taste-skill/
+*.log
+
+# secrets - never commit the real one, only .env.example
+.env
+.env.*
+!.env.example
+
+# editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# screenshots from local test runs
+frontend/shots/
+storefront/shots/
+
+# the old static page, replaced by the Angular app in frontend/ (204 MB of kit assets)
+storefront/

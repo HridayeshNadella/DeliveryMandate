@@ -1,0 +1,160 @@
+<main class="admin">
+  <header class="admin__head">
+    <div><p>Delivery Mandate</p><h1>{{ mine()?.name ?? 'Shop dashboard' }}</h1></div>
+    <nav>
+      @if (mine()) { <a class="btn btn--secondary" [href]="'/s/' + mine()!.slug">View customer page</a> }
+      @if (shop.token()) { <button class="btn btn--secondary" type="button" data-signout (click)="signOut()">Sign out</button> }
+      @else { <a class="btn btn--secondary" href="/">Home</a> }
+    </nav>
+  </header>
+
+  @if (!shop.token()) {
+    <form class="admin__card admin__signin" novalidate (submit)="$event.preventDefault(); signup() ? signUp(shopName.value, email.value, pass.value) : signIn(email.value, pass.value)">
+      <h2>{{ signup() ? 'Create your shop' : 'Shop owner sign in' }}</h2>
+      <div class="seg">
+        <button type="button" data-mode="login" [class.is-on]="!signup()" [attr.aria-pressed]="!signup()" (click)="signup.set(false); message.set('')">Sign in</button>
+        <button type="button" data-mode="register" [class.is-on]="signup()" [attr.aria-pressed]="signup()" (click)="signup.set(true); message.set('')">New shop</button>
+      </div>
+      <label class="inp" [hidden]="!signup()">Shop name<input #shopName id="f-shop" autocomplete="organization" maxlength="80" placeholder="For example Corner Pizza"></label>
+      <label class="inp">Email<input #email id="f-email" type="email" autocomplete="username"></label>
+      <label class="inp">Password<input #pass id="f-pass" type="password" [autocomplete]="signup() ? 'new-password' : 'current-password'"></label>
+      <button class="btn btn--primary" type="submit" data-submit>{{ signup() ? 'Create shop account' : 'Sign in' }}</button>
+      <p class="admin__status" role="status" id="owner-status">{{ message() }}</p>
+    </form>
+  } @else if (!shop.isOwner()) {
+    <div class="admin__card admin__signin"><h2>This page is for shop owners</h2><p>Your account is not a shop owner account. Sign out and sign in with an owner account, or create a new shop.</p></div>
+  } @else if (needsShop()) {
+    <form class="admin__card admin__signin" novalidate (submit)="$event.preventDefault(); createShop(shopName.value)">
+      <h2>Set up your shop</h2>
+      <p>Your customers will see this name on their menu.</p>
+      <label class="inp">Shop name<input #shopName id="f-shop" maxlength="80" placeholder="For example Corner Pizza"></label>
+      <button class="btn btn--primary" type="submit" data-submit [disabled]="busy()">Create shop</button>
+      <p class="admin__status" role="status" id="owner-status">{{ message() }}</p>
+    </form>
+  } @else if (mine()) {
+    @if (mine()!.status === 'SUSPENDED') {
+      <div class="alert" role="alert" data-suspended><b>Your shop is suspended</b><span>Customers can see your menu but cannot order. Contact the platform admin.</span></div>
+    }
+    <div class="admin__card linkcard">
+      <div><small>Your customers' link</small><b class="linkcard__url" data-link>{{ link() }}</b>
+        <small>Put this link, as a QR code, on each table. Add the seat like <code>?seat=12</code> so every order shows where to bring it.</small></div>
+      <button class="btn btn--secondary" type="button" data-copy (click)="copy()">Copy link</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><small>Money received</small><b data-earned>{{ earned() | number: '1.2-2' }}</b></div>
+      <div class="stat"><small>Orders to serve</small><b data-waiting>{{ waiting().length }}</b></div>
+      <div class="stat" [class.stat--warn]="low().length"><small>Low or sold out</small><b data-low>{{ low().length }}</b></div>
+    </div>
+    @if (low().length) {
+      <div class="alert" role="alert" data-low-alert>
+        <b>Time to restock</b>
+        <ul>@for (r of low(); track r.id) { <li>{{ r.name }}: {{ r.stock === 0 ? 'sold out' : r.stock + ' of ' + r.capacity + ' left' }}</li> }</ul>
+      </div>
+    }
+    <div class="seg admin__tabs">
+      <button type="button" data-tab="orders" [class.is-on]="tab() === 'orders'" [attr.aria-pressed]="tab() === 'orders'" (click)="tab.set('orders')">Incoming orders @if (waiting().length) {<span class="seg__n">{{ waiting().length }}</span>}</button>
+      <button type="button" data-tab="products" [class.is-on]="tab() === 'products'" [attr.aria-pressed]="tab() === 'products'" (click)="tab.set('products')">Products</button>
+      <button type="button" data-tab="qr" [class.is-on]="tab() === 'qr'" [attr.aria-pressed]="tab() === 'qr'" (click)="tab.set('qr')">QR codes</button>
+    </div>
+    @if (tab() === 'orders') {
+      <div class="incoming">
+        @for (o of waiting(); track o.id) {
+          <form class="admin__card ticket" novalidate [attr.data-order-id]="o.id" (submit)="$event.preventDefault(); o.status === 'READY' && serve(o, $any($event.target).elements.namedItem('otp'))">
+            <div class="ticket__head"><h2>{{ orderNo(o.id) }}</h2><span class="ticket__type">{{ type[o.orderType] }}</span></div>
+            @if (o.seat) { <p class="ticket__seat" data-seat>Seat {{ o.seat }}</p> }
+            <p class="ticket__items">{{ what(o) }}</p>
+            <p class="ticket__meta">{{ o.totalAmount | number: '1.2-2' }} paid · {{ o.createdAt | date: 'shortTime' }}</p>
+            @if (o.status === 'ACCEPTED') {
+              <button class="btn btn--primary" type="button" data-ready [disabled]="busy()" (click)="markReady(o)">Ready to collect</button>
+            } @else {
+              <p class="ticket__meta">Waiting for the customer to collect</p>
+              <label class="inp">Customer's OTP
+                <input name="otp" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">
+              </label>
+              <button class="btn btn--primary" type="submit" data-serve [disabled]="busy()">Mark as served</button>
+            }
+            @if (serveError()[o.id]) { <p class="ticket__error" role="alert">{{ serveError()[o.id] }}</p> }
+          </form>
+        } @empty {
+          <div class="admin__card incoming__empty"><h2>No orders waiting</h2><p>An order shows up here once the customer's 3 minutes to cancel are over.</p></div>
+        }
+      </div>
+      @if (served().length) {
+        <div class="admin__card">
+          <h2>Served</h2>
+          @for (o of served(); track o.id) {
+            <div class="done" [attr.data-served-id]="o.id"><span><b>{{ orderNo(o.id) }}</b> {{ what(o) }}@if (o.seat) { · Seat {{ o.seat }} }</span><span>{{ o.totalAmount | number: '1.2-2' }}</span></div>
+          }
+        </div>
+      }
+    } @else if (tab() === 'qr') {
+      <div class="qr">
+        <div class="admin__card qr__one">
+          <h2>Your QR code</h2>
+          <div class="qr__frame">@if (qrImg()) { <img data-qr-img [src]="qrImg()" [alt]="'QR code that opens ' + mine()!.name"> }</div>
+          <label class="inp">Table or seat (optional)
+            <input id="qr-seat" maxlength="20" placeholder="Leave empty for the whole shop" [value]="qrSeat()" (input)="qrSeat.set($any($event.target).value)">
+          </label>
+          <button class="btn btn--primary" type="button" data-qr-png (click)="downloadQr()">Download PNG</button>
+          <small>A card with the code, your shop's name and the table. Print it or send it to your printer.</small>
+        </div>
+        <div class="admin__card qr__tables">
+          <h2>A card for every table</h2>
+          <p>Each card has its own QR code, so every order shows which table to bring it to. Print them, or save as PDF.</p>
+          <label class="inp">Number of tables
+            <input id="qr-tables" type="number" min="1" max="100" step="1" [value]="tables()" (input)="tables.set(+$any($event.target).value)">
+          </label>
+          <button class="btn btn--primary" type="button" data-qr-print [disabled]="busy()" (click)="printCards()">Print table cards</button>
+        </div>
+        @if (localOnly) {
+          <div class="alert qr__note" role="note" data-qr-local><b>This link only works on this computer</b><span>The QR code opens {{ link() }}. Phones can't reach "localhost", so scanning only works once the site is online with a real address. The codes you make then will use it.</span></div>
+        }
+      </div>
+    } @else {
+      <div class="admin__layout">
+        <div class="admin__card admin__list">
+          <div class="admin__list-head"><h2>Products</h2><span>{{ rows().length }}</span></div>
+          @if (loading() && !rows().length) { <p class="admin__empty">Loading products</p> }
+          @else if (!rows().length) { <p class="admin__empty">No products yet. Add the first one with the form.</p> }
+          @for (r of rows(); track r.id) {
+            <div class="admin__row" [class.is-editing]="editing()?.id === r.id" [attr.data-name]="r.name">
+              <span class="admin__pic"><span aria-hidden="true">{{ r.name.slice(0, 1).toUpperCase() }}</span>@if (r.imageUrl) {<img [src]="r.imageUrl" alt="" (error)="$any($event.target).hidden = true">}</span>
+              <span class="admin__info"><b>{{ r.name }}</b><small>{{ r.price | number: '1.2-2' }} · {{ r.stock === null ? 'stock not set' : r.stock === 0 ? 'out of stock' : r.stock + ' in stock' }}@if (r.category) { · {{ r.category }} }</small>@if (lowRow(r)) { <em class="low-tag">Low stock</em> }</span>
+              <span class="admin__acts">
+                <button type="button" data-edit [disabled]="busy()" (click)="edit(r)">Edit</button>
+                <button type="button" data-remove class="is-danger" [disabled]="busy()" (click)="remove(r)">{{ removing() === r.id ? 'Confirm remove' : 'Remove' }}</button>
+              </span>
+            </div>
+          }
+        </div>
+
+        <form class="admin__card admin__form" novalidate (submit)="$event.preventDefault(); submit()">
+          <h2>{{ editing() ? 'Edit product' : 'Add a product' }}</h2>
+          <div class="admin__preview">
+            @if (form().image) { <img [src]="form().image" alt="Product image preview"> } @else { <span>Image preview</span> }
+          </div>
+          <label class="inp">Image link<input id="new-image" placeholder="https://… or /products/pizza.jpg" [value]="form().image" (input)="set('image', $event)"></label>
+          <label class="inp">Name<input id="new-name" [value]="form().name" (input)="set('name', $event)"></label>
+          <label class="inp">Category<input id="new-category" list="categories" placeholder="Pizza, Drinks, Sides" maxlength="60" [value]="form().category" (input)="set('category', $event)"></label>
+          <datalist id="categories">@for (c of categories(); track c) { <option [value]="c"></option> }</datalist>
+          <label class="inp">Description<textarea id="new-description" rows="3" [value]="form().description" (input)="set('description', $event)"></textarea></label>
+          <div class="admin__pair">
+            <label class="inp">Price<input id="new-price" type="number" min="0.01" step="0.01" [value]="form().price" (input)="set('price', $event)"></label>
+            <label class="inp">Quantity in stock<input id="new-stock" type="number" min="0" step="1" [value]="form().stock" (input)="set('stock', $event)"></label>
+          </div>
+          <div class="admin__submit">
+            <button class="btn btn--primary" type="submit" data-submit [disabled]="busy()">{{ editing() ? 'Save changes' : 'Add product' }}</button>
+            @if (editing()) { <button class="btn btn--secondary" type="button" (click)="reset()">Cancel</button> }
+          </div>
+          <p class="admin__status" role="status">{{ message() }}</p>
+        </form>
+      </div>
+    }
+    @if (tab() === 'orders' && message()) { <p class="admin__status" role="status">{{ message() }}</p> }
+    <section class="qr-sheet" aria-hidden="true" data-qr-sheet>
+      @for (c of cards(); track c.n) {
+        <figure class="qr-card"><img [src]="c.img" alt=""><figcaption><b>{{ mine()!.name }}</b><span>Table {{ c.n }} · scan to order</span></figcaption></figure>
+      }
+    </section>
+  }
+</main>

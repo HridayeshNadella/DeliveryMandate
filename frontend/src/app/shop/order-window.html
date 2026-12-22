@@ -1,0 +1,225 @@
+<div class="wrap">
+  <div class="shop-head">
+    <div class="shop-head__title">
+      <h2 id="order-h">{{ shop.venue()?.name ?? 'Order from your shop' }}</h2>
+      @if (shop.seat()) { <span class="seat-chip" data-seat-chip>Seat {{ shop.seat() }}</span> }
+    </div>
+    <label class="shop-search">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3 3"/></svg>
+      <input type="search" placeholder="Search the menu" aria-label="Search the menu" [value]="query()" (input)="query.set($any($event.target).value)">
+    </label>
+  </div>
+
+  <div class="shop-layout">
+    <div class="shop-menu" id="catalogue" aria-live="polite" [attr.aria-busy]="shop.loading() ? 'true' : null">
+      @if (categories().length) {
+        <div class="cats" role="group" aria-label="Categories">
+          <button type="button" [class.is-on]="!category()" [attr.aria-pressed]="!category()" (click)="category.set('')">All</button>
+          @for (c of categories(); track c) {
+            <button type="button" [attr.data-cat]="c" [class.is-on]="category() === c" [attr.aria-pressed]="category() === c" (click)="category.set(c)">{{ c }}</button>
+          }
+        </div>
+      }
+      @if (closed()) { <div class="shop-closed" role="status">This shop is closed right now. You can look at the menu, but not order.</div> }
+      @if (shop.shopError()) {
+        <div class="shop-empty"><b>Shop not found</b><small>{{ shop.shopError() }}</small></div>
+      } @else if (shop.loading()) {
+        <div class="shop-grid" aria-hidden="true">
+          @for (i of [1, 2, 3]; track i) { <div class="shop-card shop-card--skel"><div></div><i></i><i></i></div> }
+        </div>
+      } @else if (shop.loadError()) {
+        <div class="shop-empty"><b>The menu is not loading</b><small>{{ shop.loadError() }}</small></div>
+      } @else if (!shop.products().length) {
+        <div class="shop-empty"><b>The menu is empty</b><small>The shop has not listed any products yet.</small></div>
+      } @else if (!visible().length) {
+        <div class="shop-empty"><b>Nothing matches that</b><small>Try another name or category.</small></div>
+      } @else {
+        <div class="shop-grid">
+          @for (p of visible(); track p.id) {
+            @let lv = level(p.id);
+            <article class="shop-card" [class.is-added]="shop.qty()[p.id]" [attr.data-name]="p.name">
+              <div class="shop-card__media">
+                @if (p.imageUrl) { <img [src]="p.imageUrl" [alt]="p.name" (error)="$any($event.target).hidden = true"> }
+                @else { <span aria-hidden="true">{{ (p.name || '?').slice(0, 1).toUpperCase() }}</span> }
+                <em [class]="'stock-tag stock-tag--' + lv.tone">{{ lv.text }}</em>
+              </div>
+              <div class="shop-card__body">
+                <b class="shop-card__name">{{ p.name }}</b>
+                @if (p.description) { <small class="shop-card__desc">{{ p.description }}</small> }
+                <div class="shop-card__foot">
+                  <span class="shop-card__price">{{ p.price | number: '1.2-2' }}</span>
+                  @if (shop.qty()[p.id]) {
+                    <span class="qty">
+                      <button type="button" [attr.aria-label]="'Remove one ' + p.name" (click)="shop.step(p.id, -1)">−</button>
+                      <output aria-live="polite">{{ shop.qty()[p.id] }}</output>
+                      <button type="button" [disabled]="shop.qty()[p.id] >= lv.left" [attr.aria-label]="'Add one ' + p.name" (click)="shop.step(p.id, 1)">+</button>
+                    </span>
+                  } @else {
+                    <button class="add" type="button" data-add [disabled]="!lv.left || closed()" [attr.aria-label]="'Add ' + p.name" (click)="open(p)">Add</button>
+                  }
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </div>
+
+    <aside class="cart" aria-label="Your order">
+      <div class="cart__head">
+        @if (shop.token()) {
+          <div class="seg">
+            <button type="button" data-tab="basket" [class.is-on]="tab() === 'basket'" [attr.aria-pressed]="tab() === 'basket'" (click)="tab.set('basket')">Basket @if (items()) {<span class="seg__n">{{ items() }}</span>}</button>
+            <button type="button" data-tab="orders" [class.is-on]="tab() === 'orders'" [attr.aria-pressed]="tab() === 'orders'" (click)="tab.set('orders')">Orders</button>
+            <button type="button" data-tab="wallet" [class.is-on]="tab() === 'wallet'" [attr.aria-pressed]="tab() === 'wallet'" (click)="tab.set('wallet')">Wallet</button>
+          </div>
+        } @else {
+          <b class="cart__title">Your order</b>
+          @if (items()) { <span class="cart__count">{{ items() }} {{ items() === 1 ? 'item' : 'items' }}</span> }
+        }
+      </div>
+
+      <div class="cart__body">
+        @if (!shop.token() || tab() === 'basket') {
+          @if (shop.lines().length || shop.token()) {
+            <div class="basket">
+              @if (shop.lines().length) {
+                @for (l of shop.lines(); track l.p.id) {
+                  <div class="basket__line">
+                    <span class="basket__pic">@if (l.p.imageUrl) {<img [src]="l.p.imageUrl" alt="" (error)="$any($event.target).hidden = true">}</span>
+                    <span class="basket__name">{{ l.p.name }}<small>{{ l.n }} × {{ l.p.price | number: '1.2-2' }}</small></span>
+                    <span class="basket__sum">{{ l.n * +l.p.price | number: '1.2-2' }}</span>
+                  </div>
+                }
+                <label class="inp basket__seat">Your seat or table (optional)
+                  <input data-seat maxlength="20" autocomplete="off" placeholder="For example 12" [value]="shop.seat()" (input)="shop.seat.set($any($event.target).value)">
+                </label>
+                <div class="seg basket__type" role="group" aria-label="How you want the order">
+                  <button type="button" data-type="DIRECT" [class.is-on]="shop.orderType() === 'DIRECT'" [attr.aria-pressed]="shop.orderType() === 'DIRECT'" (click)="shop.orderType.set('DIRECT')">Direct</button>
+                  <button type="button" data-type="TAKEAWAY" [class.is-on]="shop.orderType() === 'TAKEAWAY'" [attr.aria-pressed]="shop.orderType() === 'TAKEAWAY'" (click)="shop.orderType.set('TAKEAWAY')">Takeaway</button>
+                </div>
+                <dl class="bill">
+                  <div><dt>Items</dt><dd>{{ shop.subtotal() | number: '1.2-2' }}</dd></div>
+                  <div><dt>Platform fee (1%)</dt><dd data-fee>{{ shop.fee() | number: '1.2-2' }}</dd></div>
+                  <div class="bill__total"><dt>To pay</dt><dd data-total>{{ shop.total() | number: '1.2-2' }}</dd></div>
+                </dl>
+                @if (shop.token() && shop.balance() !== null) {
+                  @if (shop.short() > 0) {
+                    <div class="bill__short">Your wallet has {{ shop.balance() | number: '1.2-2' }}. Add {{ shop.short() | number: '1.2-2' }} more to order.
+                      <button type="button" (click)="tab.set('wallet')">Add money</button></div>
+                  } @else {
+                    <div class="bill__wallet">Paid from your wallet ({{ shop.balance() | number: '1.2-2' }})</div>
+                  }
+                }
+              } @else {
+                <div class="basket__empty">Your basket is empty. Add something from the menu.</div>
+              }
+            </div>
+          }
+
+          @if (!shop.token()) {
+            <form class="auth" novalidate (submit)="$event.preventDefault(); submit(email.value, pass.value, register(), email, pass)">
+              <div class="seg">
+                <button type="button" data-mode="login" [class.is-on]="!register()" [attr.aria-pressed]="!register()" (click)="register.set(false)">Sign in</button>
+                <button type="button" data-mode="register" [class.is-on]="register()" [attr.aria-pressed]="register()" (click)="register.set(true)">New account</button>
+              </div>
+              <label class="inp">Email
+                <input #email id="f-email" type="email" autocomplete="email" inputmode="email" [attr.aria-invalid]="emailBad()">
+                <small id="f-email-err" [hidden]="!emailBad()">Write an email address with an &#64;, like name&#64;example.com.</small>
+              </label>
+              <label class="inp">Password
+                <input #pass id="f-pass" type="password" [autocomplete]="register() ? 'new-password' : 'current-password'" [attr.aria-invalid]="passBad()">
+                <small id="f-pass-err" [hidden]="!passBad()">{{ register() ? 'Write a password of 8 characters or more.' : 'Write your password.' }}</small>
+              </label>
+              <button class="btn btn--primary" type="submit" data-submit>{{ register() ? 'Create account' : 'Sign in' }}</button>
+            </form>
+          }
+        } @else if (tab() === 'orders') {
+          <div class="orders">
+            @for (o of shop.orders(); track o.id) {
+              <div class="orders__item" [attr.data-order-id]="o.id">
+                <span class="orders__main">{{ orderNo(o.id) }} · {{ type[o.orderType] }}<small>{{ count(o) }}{{ count(o) === 1 ? ' item' : ' items' }} · {{ +o.totalAmount + +o.platformFee | number: '1.2-2' }} · {{ o.createdAt | date: 'shortTime' }}@if (o.seat) { · Seat {{ o.seat }} }</small></span>
+                <span [class]="'badge ' + (tone[o.status] || 'chip--wait')">{{ label[o.status] || o.status }}</span>
+                @if (o.pickupCode) {
+                  <div class="otp"><small>{{ o.status === 'READY' ? 'Show this OTP at the counter' : 'Being prepared. Your OTP' }} for order {{ orderNo(o.id) }}</small><b data-otp>{{ o.pickupCode }}</b></div>
+                } @else if (o.status === 'CONFIRMED' && shop.secondsLeft(o) === 0) {
+                  <div class="orders__note">Sending your order to the shop</div>
+                }
+                <span class="orders__acts">
+                  @if (shop.secondsLeft(o) > 0) {
+                    <button type="button" class="orders__cancel" data-cancel (click)="shop.cancel(o)">Cancel order · {{ clock(shop.secondsLeft(o)) }}</button>
+                  }
+                  <button type="button" data-reorder (click)="reorder(o)">Reorder</button>
+                </span>
+              </div>
+            } @empty {
+              <div class="basket__empty">No orders yet.</div>
+            }
+          </div>
+        } @else {
+          <div class="wallet">
+            <div class="wallet__balance"><small>Wallet balance</small><b data-balance>{{ shop.balance() ?? 0 | number: '1.2-2' }}</b></div>
+            <div class="wallet__quick">
+              @for (a of [100, 500, 1000]; track a) {
+                <button type="button" [attr.data-topup]="a" (click)="topUp(a)">+ {{ a }}</button>
+              }
+            </div>
+            <form class="wallet__form" novalidate (submit)="$event.preventDefault(); topUp(+amount.value, amount)">
+              <label class="inp">Other amount<input #amount type="number" min="1" max="100000" step="1" inputmode="decimal"></label>
+              <button class="btn btn--primary" type="submit">Add money</button>
+            </form>
+            <small class="wallet__note">This is demo money. No card or bank is charged.</small>
+          </div>
+        }
+      </div>
+
+      <div class="cart__foot">
+        <div class="cart__status" role="status" id="order-status">{{ shop.status() }}</div>
+        @if (shop.token()) {
+          @if (tab() === 'basket') {
+            <button class="btn btn--primary" type="button" data-order [disabled]="!shop.canOrder()" (click)="place()">Place order</button>
+          }
+          <div class="cart__links">
+            @if (shop.isAdmin()) { <a href="/admin">Admin</a> }
+            @if (shop.isOwner()) { <a href="/owner">Shop dashboard</a> }
+            <button type="button" data-signout (click)="signOut()">Sign out</button>
+          </div>
+        } @else {
+          <div class="cart__links"><a href="/owner" data-owner-link>Shop owner? Sign in or create your shop</a></div>
+        }
+      </div>
+    </aside>
+  </div>
+</div>
+
+<dialog #pick class="pick" aria-labelledby="pick-h" (close)="picked.set(null)" (click)="$event.target === pick && close()">
+  @if (picked(); as p) {
+    @let lv = level(p.id);
+    <div class="pick__body">
+      <div class="pick__media">
+        @if (p.imageUrl) { <img [src]="p.imageUrl" alt="" (error)="$any($event.target).hidden = true"> }
+        <button type="button" class="pick__x" aria-label="Close" (click)="close()">×</button>
+      </div>
+      <div class="pick__text">
+        <b id="pick-h">{{ p.name }}</b>
+        @if (p.description) { <small>{{ p.description }}</small> }
+        <div [class]="'pick__stock pick__stock--' + lv.tone" data-pick-stock>
+          @if (!lv.left) { Sold out }
+          @else if (lv.tone === 'low') { Hurry, only {{ lv.left }} left }
+          @else { Plenty available · {{ lv.left }} left }
+        </div>
+        @if (lv.left) {
+          <div class="pick__row">
+            <span class="qty">
+              <button type="button" aria-label="One less" [disabled]="pickN() <= 1" (click)="pickStep(-1)">−</button>
+              <output aria-live="polite">{{ pickN() }}</output>
+              <button type="button" data-pick-plus aria-label="One more" [disabled]="pickN() >= lv.left" (click)="pickStep(1)">+</button>
+            </span>
+            <span class="shop-card__price">{{ pickN() * +p.price | number: '1.2-2' }}</span>
+          </div>
+          <button class="btn btn--primary" type="button" data-pick-add (click)="addPicked()">Add to basket</button>
+        }
+      </div>
+    </div>
+  }
+</dialog>

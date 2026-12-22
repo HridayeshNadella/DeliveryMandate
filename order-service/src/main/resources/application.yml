@@ -1,0 +1,79 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: order-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/order_db
+    username: dm
+    password: dm
+    hikari:
+      # Sized with headroom over this service's thread usage: the web request
+      # threads + the outbox poller thread + a small margin. See the project
+      # doc's "Multithreading" section for the reasoning.
+      maximum-pool-size: 12
+      minimum-idle: 4
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # schema is owned by Flyway migrations, not Hibernate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: localhost:9094
+    consumer:
+      group-id: order-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        retries: 10
+
+app:
+  outbox:
+    poll-fixed-delay-ms: 1000   # how often the scheduled poller sweeps unsent outbox rows
+    batch-size: 50
+    retention-days: 7
+  kafka:
+    topic:
+      order-events: order-events
+      inventory-events: inventory-events
+  product-service:
+    url: http://localhost:8082
+    connect-timeout-ms: 1000
+    read-timeout-ms: 2000
+  orders:
+    awaiting-timeout-seconds: 600   # cancel orders inventory never answered within this
+    sweep-interval-ms: 30000
+    cancel-window-seconds: 180      # customer can cancel this long; after it the order goes to the shop and is paid out
+    release-interval-ms: 2000
+    platform-fee-percent: 1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"
+  level:
+    com.deliverymandate: INFO

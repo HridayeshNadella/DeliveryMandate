@@ -1,0 +1,187 @@
+name: delivery-mandate
+
+# PRODUCTION stack for one Linux server (any VM with Docker + the compose plugin).
+#   cp .env.example .env   # fill in every value
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Differences from docker-compose.yml (the local one):
+#   - ONLY Caddy publishes ports (80/443). Postgres, Kafka and every service are reachable only
+#     inside the private docker network.
+#   - Secrets have no defaults: a missing value stops the stack instead of using a known password.
+#   - Caddy serves HTTPS automatically; the app lives behind one address (frontend at /, API at /api).
+#   - Memory limits so six JVMs + Kafka + Postgres fit a modest VM (about 4 GB RAM total).
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    kafka:
+      condition: service_healthy
+
+x-db: &db
+  SPRING_DATASOURCE_USERNAME: dm
+  SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+
+x-kafka-client: &kafka-client
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: dm-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - dm-caddy-data:/data      # keeps the HTTPS certificate across restarts
+      - dm-caddy-config:/config
+    depends_on:
+      - gateway-service
+      - frontend
+
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: dm-kafka
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    volumes:
+      - dm-kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: dm-postgres
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: dm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - ./infra/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+      - dm-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  auth-service:
+    <<: *service
+    build: {context: ., args: {SERVICE: auth-service, PORT: "8081"}}
+    image: dm/auth-service
+    container_name: dm-auth-service
+    mem_limit: 512m
+    environment:
+      <<: *db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth_db
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
+
+  product-service:
+    <<: *service
+    build: {context: ., args: {SERVICE: product-service, PORT: "8082"}}
+    image: dm/product-service
+    container_name: dm-product-service
+    mem_limit: 512m
+    environment:
+      <<: *db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/product_db
+      INVENTORY_URL: http://inventory-service:8084
+
+  order-service:
+    <<: *service
+    build: {context: ., args: {SERVICE: order-service, PORT: "8083"}}
+    image: dm/order-service
+    container_name: dm-order-service
+    mem_limit: 512m
+    environment:
+      <<: [*db, *kafka-client]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/order_db
+      APP_PRODUCT_SERVICE_URL: http://product-service:8082
+
+  inventory-service:
+    <<: *service
+    build: {context: ., args: {SERVICE: inventory-service, PORT: "8084"}}
+    image: dm/inventory-service
+    container_name: dm-inventory-service
+    mem_limit: 512m
+    environment:
+      <<: [*db, *kafka-client]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/inventory_db
+
+  notification-service:
+    <<: *service
+    build: {context: ., args: {SERVICE: notification-service, PORT: "8085"}}
+    image: dm/notification-service
+    container_name: dm-notification-service
+    mem_limit: 512m
+    environment:
+      <<: [*db, *kafka-client]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification_db
+
+  gateway-service:
+    restart: unless-stopped
+    build: {context: ., args: {SERVICE: gateway-service, PORT: "8090"}}
+    image: dm/gateway-service
+    container_name: dm-gateway-service
+    mem_limit: 512m
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      # Same-origin through Caddy, so no cross-site browser calls are expected; the site itself is the only origin allowed.
+      CORS_ORIGINS: https://${SITE_ADDRESS:?set SITE_ADDRESS in .env},http://${SITE_ADDRESS}
+      AUTH_URL: http://auth-service:8081
+      PRODUCT_URL: http://product-service:8082
+      ORDER_URL: http://order-service:8083
+      INVENTORY_URL: http://inventory-service:8084
+      NOTIFICATION_URL: http://notification-service:8085
+    depends_on:
+      - auth-service
+      - product-service
+      - order-service
+      - inventory-service
+      - notification-service
+
+  frontend:
+    restart: unless-stopped
+    build: {context: ./frontend}
+    image: dm/frontend
+    container_name: dm-frontend
+    mem_limit: 64m
+    environment:
+      API_BASE: /api
+    depends_on:
+      - gateway-service
+
+volumes:
+  dm-postgres-data:
+  dm-kafka-data:
+  dm-caddy-data:
+  dm-caddy-config:

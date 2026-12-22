@@ -1,0 +1,40 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: gateway-service
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 15s
+      # the Angular storefront (frontend/, http://localhost:4200) calls the gateway from the browser; override CORS_ORIGINS in production
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: ${CORS_ORIGINS:http://localhost:*,http://127.0.0.1:*}
+            allowedMethods: GET,POST,PUT,DELETE,OPTIONS
+            allowedHeaders: Authorization,Content-Type
+            maxAge: 3600
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}   # must equal auth-service's
+    issuer: delivery-mandate
+  upstream:
+    auth: ${AUTH_URL:http://localhost:8081}
+    product: ${PRODUCT_URL:http://localhost:8082}
+    order: ${ORDER_URL:http://localhost:8083}
+    inventory: ${INVENTORY_URL:http://localhost:8084}
+    notification: ${NOTIFICATION_URL:http://localhost:8085}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info   # the gateway port is public: no metrics here
+
+logging:
+  level:
+    com.deliverymandate: INFO

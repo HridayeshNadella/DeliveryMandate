@@ -1,0 +1,46 @@
+<main class="admin">
+  <header class="admin__head">
+    <div><p>Delivery Mandate</p><h1>Platform admin</h1></div>
+    <nav>
+      <a class="btn btn--secondary" href="/">Home</a>
+      @if (shop.token()) { <button class="btn btn--secondary" type="button" data-signout (click)="signOut()">Sign out</button> }
+    </nav>
+  </header>
+
+  @if (!shop.token()) {
+    <form class="admin__card admin__signin" novalidate (submit)="$event.preventDefault(); signIn(email.value, pass.value)">
+      <h2>Admin sign in</h2>
+      <label class="inp">Email<input #email id="f-email" type="email" autocomplete="username"></label>
+      <label class="inp">Password<input #pass id="f-pass" type="password" autocomplete="current-password"></label>
+      <button class="btn btn--primary" type="submit" data-submit>Sign in</button>
+      <p class="admin__status" role="status">{{ message() }}</p>
+    </form>
+  } @else if (!shop.isAdmin()) {
+    <div class="admin__card admin__signin"><h2>This page is for the admin</h2><p>Sign out and sign in with the admin account to see every shop.</p></div>
+  } @else {
+    <div class="stats stats--4">
+      <div class="stat"><small>Your earnings (1% fees)</small><b data-earned>{{ earned() | number: '1.2-2' }}</b></div>
+      <div class="stat"><small>Shops</small><b data-shops>{{ lines().length }}</b></div>
+      <div class="stat"><small>Paid orders</small><b data-count>{{ orders() }}</b></div>
+      <div class="stat"><small>Paid to shops</small><b data-sales>{{ sales() | number: '1.2-2' }}</b></div>
+    </div>
+    <div class="admin__card">
+      <div class="admin__list-head"><h2>All shops</h2><span>{{ lines().length }}</span></div>
+      @for (l of lines(); track l.id) {
+        <div class="shoprow" [attr.data-shop]="l.name">
+          <span class="shoprow__name"><b>{{ l.name }}</b><small>/s/{{ l.slug }}</small></span>
+          <span class="shoprow__num"><small>Orders</small>{{ l.orders }}</span>
+          <span class="shoprow__num"><small>Sold</small>{{ l.sales | number: '1.2-2' }}</span>
+          <span class="shoprow__num"><small>Fees</small>{{ l.fees | number: '1.2-2' }}</span>
+          <span [class]="'badge ' + (l.status === 'ACTIVE' ? 'chip--ok' : 'chip--out')">{{ l.status === 'ACTIVE' ? 'Open' : 'Suspended' }}</span>
+          <span class="admin__acts">
+            <button type="button" data-toggle [class.is-danger]="l.status === 'ACTIVE'" [disabled]="busy()" (click)="toggle(l)">{{ l.status !== 'ACTIVE' ? 'Reopen' : confirming() === l.id ? 'Confirm suspend' : 'Suspend' }}</button>
+          </span>
+        </div>
+      } @empty {
+        <p class="admin__empty">No shops yet. They appear here when owners sign up.</p>
+      }
+    </div>
+    <p class="admin__status" role="status">{{ message() }}</p>
+  }
+</main>

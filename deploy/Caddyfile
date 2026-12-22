@@ -1,0 +1,22 @@
+# Caddy = the only thing exposed to the internet (ports 80/443). It gets and renews the HTTPS
+# certificate by itself for {$SITE_ADDRESS} (e.g. myshop.duckdns.org).
+# One address for everything, so the browser never needs CORS:
+#   https://<domain>/api/...  -> gateway-service (the "/api" prefix is removed)
+#   https://<domain>/...      -> Angular frontend (nginx)
+{$SITE_ADDRESS} {
+	encode gzip
+
+	handle_path /api/* {
+		reverse_proxy gateway-service:8090
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

@@ -1,0 +1,43 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/auth_db
+    username: dm
+    password: dm
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+app:
+  jwt:
+    # MUST be overridden (JWT_SECRET) outside local dev; the gateway must use the same value. Min 32 bytes.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    issuer: delivery-mandate
+    ttl-minutes: 60
+  admin:
+    # Seeded on startup if no such user exists. Set email to blank to disable.
+    email: ${ADMIN_EMAIL:admin@deliverymandate.local}
+    password: ${ADMIN_PASSWORD:change-me-admin}
+  owner:
+    # The shop owner account, seeded like the admin. Set email to blank to disable.
+    email: ${OWNER_EMAIL:owner@deliverymandate.local}
+    password: ${OWNER_PASSWORD:change-me-owner}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"

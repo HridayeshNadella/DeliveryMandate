@@ -1,0 +1,153 @@
+name: delivery-mandate
+
+# docker compose up -d --build   -> everything; only the gateway (8090) is published to the host.
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    kafka:
+      condition: service_healthy
+
+services:
+  # ---- Infra ----
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: dm-kafka
+    ports:
+      - "9094:9094"      # for tools on the host; services use kafka:9092
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # services declare their topics (3 partitions) themselves
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # One Postgres instance, one database per service (see infra/init-databases.sql)
+  postgres:
+    image: postgres:16-alpine
+    container_name: dm-postgres
+    environment:
+      POSTGRES_USER: dm
+      POSTGRES_PASSWORD: dm
+      POSTGRES_DB: postgres
+    ports:
+      - "5433:5432"      # host 5433 so it doesn't clash with a local Postgres on 5432
+    volumes:
+      - ./infra/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql
+      - dm-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---- Services ----
+  auth-service:
+    <<: *service
+    build:
+      context: .
+      args: {SERVICE: auth-service, PORT: "8081"}
+    container_name: dm-auth-service
+    expose: ["8081"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth_db
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@deliverymandate.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-admin}
+      OWNER_EMAIL: ${OWNER_EMAIL:-owner@deliverymandate.local}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-change-me-owner}
+
+  product-service:
+    <<: *service
+    build:
+      context: .
+      args: {SERVICE: product-service, PORT: "8082"}
+    container_name: dm-product-service
+    expose: ["8082"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/product_db
+      INVENTORY_URL: http://inventory-service:8084
+
+  order-service:
+    <<: *service
+    build:
+      context: .
+      args: {SERVICE: order-service, PORT: "8083"}
+    container_name: dm-order-service
+    expose: ["8083"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/order_db
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      APP_PRODUCT_SERVICE_URL: http://product-service:8082
+
+  inventory-service:
+    <<: *service
+    build:
+      context: .
+      args: {SERVICE: inventory-service, PORT: "8084"}
+    container_name: dm-inventory-service
+    expose: ["8084"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/inventory_db
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+  notification-service:
+    <<: *service
+    build:
+      context: .
+      args: {SERVICE: notification-service, PORT: "8085"}
+    container_name: dm-notification-service
+    expose: ["8085"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification_db
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+  gateway-service:
+    restart: unless-stopped
+    build:
+      context: .
+      args: {SERVICE: gateway-service, PORT: "8090"}
+    container_name: dm-gateway-service
+    ports:
+      - "8090:8090"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}   # the Angular storefront's origin
+      AUTH_URL: http://auth-service:8081
+      PRODUCT_URL: http://product-service:8082
+      ORDER_URL: http://order-service:8083
+      INVENTORY_URL: http://inventory-service:8084
+      NOTIFICATION_URL: http://notification-service:8085
+    depends_on:
+      - auth-service
+      - product-service
+      - order-service
+      - inventory-service
+      - notification-service
+
+  # Angular storefront (frontend/): static files from nginx; the browser calls the gateway on 8090 directly.
+  frontend:
+    restart: unless-stopped
+    build:
+      context: ./frontend
+    container_name: dm-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - gateway-service
+
+volumes:
+  dm-postgres-data:
