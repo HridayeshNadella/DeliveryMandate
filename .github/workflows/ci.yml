@@ -25,13 +25,21 @@ jobs:
           java-version: "21"
           cache: maven
       # Tests start a real embedded Postgres, so no database needs to be set up here.
-      - run: mvn -B -ntp verify
+      - name: mvn verify
+        run: set -o pipefail; mvn -B -ntp verify 2>&1 | tee mvn.log
+      - name: Summarise failures
+        if: failure()
+        run: |
+          # also visible as annotations on the run page, without opening the raw log
+          grep -E "^\[ERROR\]|Tests run:.*(Failures: [1-9]|Errors: [1-9])" mvn.log | head -30 | cut -c1-300 | paste -sd '|' | sed 's/^/::error title=Backend failures::/'
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
-          path: "**/target/surefire-reports/"
+          path: |
+            **/target/surefire-reports/*.txt
+            mvn.log
 
   frontend:
     name: Frontend build
