@@ -31,6 +31,8 @@ export class OrderWindow implements OnInit {
     return this.shop.products().filter(p => (!c || p.category?.trim() === c)
       && (!q || (p.name + ' ' + (p.description || '') + ' ' + (p.category || '')).toLowerCase().includes(q)));
   });
+  /** A photo for the shop's banner: the first product that has one. */
+  readonly cover = computed(() => this.shop.products().find(p => p.imageUrl)?.imageUrl ?? '');
   readonly items = computed(() => this.shop.lines().reduce((s, l) => s + l.n, 0));
 
   /** The product whose popup is open, and the quantity being picked in it. */

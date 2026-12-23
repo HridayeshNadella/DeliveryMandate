@@ -1,15 +1,28 @@
-<main class="admin">
-  <header class="admin__head">
-    <div><p>Delivery Mandate</p><h1>{{ mine()?.name ?? 'Shop dashboard' }}</h1></div>
-    <nav>
+<header class="pbar">
+  <div class="pbar__in">
+    <a class="pbar__brand" href="/"><span class="pbar__mark" aria-hidden="true"></span>Delivery Mandate</a>
+    <span class="pbar__role">Shop owner</span>
+    <nav class="pbar__nav">
       @if (mine()) { <a class="btn btn--secondary" [href]="'/s/' + mine()!.slug">View customer page</a> }
       @if (shop.token()) { <button class="btn btn--secondary" type="button" data-signout (click)="signOut()">Sign out</button> }
       @else { <a class="btn btn--secondary" href="/">Home</a> }
     </nav>
-  </header>
+  </div>
+</header>
+<main class="admin">
+  @if (mine()) {
+    <div class="admin__head">
+      <div><p>Shop dashboard</p><h1>{{ mine()!.name }}</h1></div>
+      <span [class]="'badge ' + (mine()!.status === 'ACTIVE' ? 'chip--ok' : 'chip--out')">{{ mine()!.status === 'ACTIVE' ? 'Open for orders' : 'Suspended' }}</span>
+    </div>
+  }
 
   @if (!shop.token()) {
-    <form class="admin__card admin__signin" novalidate (submit)="$event.preventDefault(); signup() ? signUp(shopName.value, email.value, pass.value) : signIn(email.value, pass.value)">
+    <div class="signin">
+      <aside class="signin__art" aria-hidden="false">
+        <div class="signin__art-in"><h2 class="signin__title">Take orders from every table</h2><ul class="signin__list"><li><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg></i><span>Your own menu, stock and prices</span></li><li><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg></i><span>Customers pay from a wallet, you are paid after 3 minutes</span></li><li><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg></i><span>A QR card for each table, ready to print</span></li></ul></div>
+      </aside>
+      <form class="admin__card admin__signin" novalidate (submit)="$event.preventDefault(); signup() ? signUp(shopName.value, email.value, pass.value) : signIn(email.value, pass.value)">
       <h2>{{ signup() ? 'Create your shop' : 'Shop owner sign in' }}</h2>
       <div class="seg">
         <button type="button" data-mode="login" [class.is-on]="!signup()" [attr.aria-pressed]="!signup()" (click)="signup.set(false); message.set('')">Sign in</button>
@@ -21,16 +34,22 @@
       <button class="btn btn--primary" type="submit" data-submit>{{ signup() ? 'Create shop account' : 'Sign in' }}</button>
       <p class="admin__status" role="status" id="owner-status">{{ message() }}</p>
     </form>
+    </div>
   } @else if (!shop.isOwner()) {
     <div class="admin__card admin__signin"><h2>This page is for shop owners</h2><p>Your account is not a shop owner account. Sign out and sign in with an owner account, or create a new shop.</p></div>
   } @else if (needsShop()) {
-    <form class="admin__card admin__signin" novalidate (submit)="$event.preventDefault(); createShop(shopName.value)">
+    <div class="signin">
+      <aside class="signin__art" aria-hidden="false">
+        <div class="signin__art-in"><h2 class="signin__title">One step left</h2><ul class="signin__list"><li><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg></i><span>Name your shop, customers see it on the menu</span></li><li><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg></i><span>Then add products and print your table QR codes</span></li></ul></div>
+      </aside>
+      <form class="admin__card admin__signin" novalidate (submit)="$event.preventDefault(); createShop(shopName.value)">
       <h2>Set up your shop</h2>
       <p>Your customers will see this name on their menu.</p>
       <label class="inp">Shop name<input #shopName id="f-shop" maxlength="80" placeholder="For example Corner Pizza"></label>
       <button class="btn btn--primary" type="submit" data-submit [disabled]="busy()">Create shop</button>
       <p class="admin__status" role="status" id="owner-status">{{ message() }}</p>
     </form>
+    </div>
   } @else if (mine()) {
     @if (mine()!.status === 'SUSPENDED') {
       <div class="alert" role="alert" data-suspended><b>Your shop is suspended</b><span>Customers can see your menu but cannot order. Contact the platform admin.</span></div>
@@ -41,9 +60,9 @@
       <button class="btn btn--secondary" type="button" data-copy (click)="copy()">Copy link</button>
     </div>
     <div class="stats">
-      <div class="stat"><small>Money received</small><b data-earned>{{ earned() | number: '1.2-2' }}</b></div>
-      <div class="stat"><small>Orders to serve</small><b data-waiting>{{ waiting().length }}</b></div>
-      <div class="stat" [class.stat--warn]="low().length"><small>Low or sold out</small><b data-low>{{ low().length }}</b></div>
+      <div class="stat stat--ink"><span class="stat__ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a1 1 0 0 1 1 1v2"/><path d="M3 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5.5A2.5 2.5 0 0 1 3 7.5Z"/><circle cx="15.5" cy="13.5" r="1.1"/></svg></span><small>Money received</small><b data-earned>{{ earned() | number: '1.2-2' }}</b></div>
+      <div class="stat" [class.stat--live]="waiting().length"><span class="stat__ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 11H6L5 8Z"/><path d="M9 8V7a3 3 0 0 1 6 0v1"/></svg></span><small>Orders to serve</small><b data-waiting>{{ waiting().length }}</b></div>
+      <div class="stat" [class.stat--warn]="low().length"><span class="stat__ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 3 19h18L12 4Z"/><path d="M12 10v4M12 16.5v.5"/></svg></span><small>Low or sold out</small><b data-low>{{ low().length }}</b></div>
     </div>
     @if (low().length) {
       <div class="alert" role="alert" data-low-alert>
@@ -57,6 +76,15 @@
       <button type="button" data-tab="qr" [class.is-on]="tab() === 'qr'" [attr.aria-pressed]="tab() === 'qr'" (click)="tab.set('qr')">QR codes</button>
     </div>
     @if (tab() === 'orders') {
+      @if (!rows().length && !loading()) {
+        <div class="admin__card start">
+          <h2>Get your shop ready</h2>
+          <ol class="start__steps">
+            <li><span>1</span><div><b>Add your products</b><small>Name, photo, price and how many you have.</small></div><button class="btn btn--primary" type="button" (click)="tab.set('products')">Add products</button></li>
+            <li><span>2</span><div><b>Print a QR card for each table</b><small>Customers scan it and see only your menu.</small></div><button class="btn btn--secondary" type="button" (click)="tab.set('qr')">Make QR codes</button></li>
+          </ol>
+        </div>
+      }
       <div class="incoming">
         @for (o of waiting(); track o.id) {
           <form class="admin__card ticket" novalidate [attr.data-order-id]="o.id" (submit)="$event.preventDefault(); o.status === 'READY' && serve(o, $any($event.target).elements.namedItem('otp'))">
@@ -76,7 +104,7 @@
             @if (serveError()[o.id]) { <p class="ticket__error" role="alert">{{ serveError()[o.id] }}</p> }
           </form>
         } @empty {
-          <div class="admin__card incoming__empty"><h2>No orders waiting</h2><p>An order shows up here once the customer's 3 minutes to cancel are over.</p></div>
+          <div class="admin__card incoming__empty"><span class="empty__ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-3-2-3 2-3-2-3 2V4Z"/><path d="M9 9h6M9 13h6"/></svg></span><h2>No orders waiting</h2><p>An order shows up here once the customer's 3 minutes to cancel are over.</p></div>
         }
       </div>
       @if (served().length) {
@@ -119,7 +147,7 @@
           @for (r of rows(); track r.id) {
             <div class="admin__row" [class.is-editing]="editing()?.id === r.id" [attr.data-name]="r.name">
               <span class="admin__pic"><span aria-hidden="true">{{ r.name.slice(0, 1).toUpperCase() }}</span>@if (r.imageUrl) {<img [src]="r.imageUrl" alt="" (error)="$any($event.target).hidden = true">}</span>
-              <span class="admin__info"><b>{{ r.name }}</b><small>{{ r.price | number: '1.2-2' }} · {{ r.stock === null ? 'stock not set' : r.stock === 0 ? 'out of stock' : r.stock + ' in stock' }}@if (r.category) { · {{ r.category }} }</small>@if (lowRow(r)) { <em class="low-tag">Low stock</em> }</span>
+              <span class="admin__info"><b>{{ r.name }}</b><small>{{ r.price | number: '1.2-2' }} · {{ r.stock === null ? 'stock not set' : r.stock === 0 ? 'out of stock' : r.stock + ' in stock' }}@if (r.category) { · {{ r.category }} }</small>@if (r.stock !== null && r.capacity > 0) { <span class="meter" [class.meter--low]="lowRow(r)" [class.meter--out]="r.stock === 0" aria-hidden="true"><i [style.width.%]="pct(r)"></i></span> }@if (lowRow(r)) { <em class="low-tag">Low stock</em> }</span>
               <span class="admin__acts">
                 <button type="button" data-edit [disabled]="busy()" (click)="edit(r)">Edit</button>
                 <button type="button" data-remove class="is-danger" [disabled]="busy()" (click)="remove(r)">{{ removing() === r.id ? 'Confirm remove' : 'Remove' }}</button>

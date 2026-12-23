@@ -21,6 +21,7 @@ export class AdminPage implements OnInit {
   readonly busy = signal(false);
   readonly orders = computed(() => this.lines().reduce((s, l) => s + l.orders, 0));
   readonly sales = computed(() => this.lines().reduce((s, l) => s + l.sales, 0));
+  share(l: Line): number { const max = Math.max(0, ...this.lines().map(x => x.sales)); return max > 0 ? Math.max(3, Math.round(l.sales / max * 100)) : 0; }
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {

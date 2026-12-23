@@ -1,13 +1,24 @@
 <div class="wrap">
-  <div class="shop-head">
-    <div class="shop-head__title">
-      <h2 id="order-h">{{ shop.venue()?.name ?? 'Order from your shop' }}</h2>
-      @if (shop.seat()) { <span class="seat-chip" data-seat-chip>Seat {{ shop.seat() }}</span> }
+  <div class="shop-hero">
+    @if (cover()) { <img class="shop-hero__cover" [src]="cover()" alt="" (error)="$any($event.target).hidden = true"> }
+    <div class="shop-hero__in">
+      <div class="shop-head__title">
+        <h2 id="order-h">{{ shop.venue()?.name ?? 'Order from your shop' }}</h2>
+        @if (shop.seat()) { <span class="seat-chip" data-seat-chip>Seat {{ shop.seat() }}</span> }
+      </div>
+      <ul class="shop-hero__facts">
+        <li>Collect at your seat</li><li>Pay from your wallet</li><li>Cancel free for 3 minutes</li>
+      </ul>
     </div>
+  </div>
+  <div class="shop-head">
     <label class="shop-search">
       <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3 3"/></svg>
       <input type="search" placeholder="Search the menu" aria-label="Search the menu" [value]="query()" (input)="query.set($any($event.target).value)">
     </label>
+    @if (shop.token() && shop.balance() !== null) {
+      <button class="wallet-chip" type="button" data-wallet-chip (click)="tab.set('wallet')">Wallet <b>{{ shop.balance() | number: '1.2-2' }}</b></button>
+    }
   </div>
 
   <div class="shop-layout">
@@ -65,7 +76,7 @@
       }
     </div>
 
-    <aside class="cart" aria-label="Your order">
+    <aside class="cart" id="cart" aria-label="Your order">
       <div class="cart__head">
         @if (shop.token()) {
           <div class="seg">
@@ -112,7 +123,7 @@
                   }
                 }
               } @else {
-                <div class="basket__empty">Your basket is empty. Add something from the menu.</div>
+                <div class="basket__empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 11H6L5 8Z"/><path d="M9 8V7a3 3 0 0 1 6 0v1"/></svg><span>Your basket is empty.<br>Add something from the menu.</span></div>
               }
             </div>
           }
@@ -153,7 +164,7 @@
                 </span>
               </div>
             } @empty {
-              <div class="basket__empty">No orders yet.</div>
+              <div class="basket__empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-3-2-3 2-3-2-3 2V4Z"/><path d="M9 9h6M9 13h6"/></svg><span>No orders yet.<br>Your orders and OTP show here.</span></div>
             }
           </div>
         } @else {
@@ -191,6 +202,10 @@
     </aside>
   </div>
 </div>
+
+@if (items() && !picked()) {
+  <a class="basketbar" href="#cart" (click)="tab.set('basket')"><span class="basketbar__n">{{ items() }}</span><span>View basket</span><b>{{ shop.total() | number: '1.2-2' }}</b></a>
+}
 
 <dialog #pick class="pick" aria-labelledby="pick-h" (close)="picked.set(null)" (click)="$event.target === pick && close()">
   @if (picked(); as p) {

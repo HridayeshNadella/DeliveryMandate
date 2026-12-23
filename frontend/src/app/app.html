@@ -4,7 +4,7 @@
 <app-owner />
 } @else if (shopPage) {
 <app-toasts />
-<header class="shopbar"><div class="wrap shopbar__in"><a class="shopbar__logo" href="/">Delivery Mandate</a></div></header>
+<header class="pbar pbar--shop"><div class="wrap pbar__in"><a class="pbar__brand" href="/"><span class="pbar__mark" aria-hidden="true"></span>Delivery Mandate</a></div></header>
 <main id="top"><section appOrder class="section" id="order" aria-labelledby="order-h"></section></main>
 } @else {
 <header class="nav nav--centre">
@@ -29,7 +29,7 @@
   <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-5">
-        <h1 id="hero-h">Order ahead, collect with an OTP</h1>
+        <h1 id="hero-h">Seat ordering for shops, OTP pickup</h1>
         <p class="hero__lead">Scan the QR code at your table to open your shop's menu. Pay from your wallet for a direct or takeaway order. You have 3 minutes to cancel. After that the shop gets the order and you get an OTP to collect it.</p>
         <div class="btn-row"><a class="btn btn--primary" href="/owner">Open your shop<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#flow">See how orders move</a></div>
         <p class="hero__proof">Prices come from the catalogue, never from the browser.</p>

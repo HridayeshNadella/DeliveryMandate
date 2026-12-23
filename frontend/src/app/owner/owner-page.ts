@@ -115,6 +115,7 @@ export class OwnerPage implements OnInit {
 
   ngOnInit(): void { if (this.shop.isOwner()) void this.enter(); }
 
+  pct(r: Row): number { return r.capacity > 0 && r.stock !== null ? Math.max(4, Math.min(100, Math.round(r.stock / r.capacity * 100))) : 0; }
   lowRow(r: Row): boolean { return r.stock !== null && isLow({ productId: r.id, available: r.stock, capacity: r.capacity }); }
 
   private stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
