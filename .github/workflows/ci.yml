@@ -77,7 +77,16 @@ jobs:
           OWNER_PASSWORD=
           ENV
       - name: Build and start the production stack
-        run: docker compose -f docker-compose.prod.yml up -d --build
+        run: |
+          # one retry: image pulls and Maven downloads occasionally fail on shared runners
+          for try in 1 2; do
+            docker compose -f docker-compose.prod.yml up -d --build 2>&1 | tee build.log && ok=1 && break
+            echo "build attempt $try failed"; ok=0
+          done
+          if [ "$ok" != 1 ]; then
+            grep -iE "error|failed|denied|could not" build.log | tail -8 | cut -c1-600 | paste -sd '|' | sed 's/^/::error title=Docker build failed::/'
+            exit 1
+          fi
       - name: Wait until every service is healthy
         run: |
           for i in $(seq 1 60); do

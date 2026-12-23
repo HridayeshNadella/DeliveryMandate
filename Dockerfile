@@ -4,7 +4,7 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 ARG SERVICE
 WORKDIR /build
 COPY . .
-RUN --mount=type=cache,target=/root/.m2 mvn -q -B -pl ${SERVICE} -am -DskipTests package
+RUN --mount=type=cache,target=/root/.m2 mvn -q -B -Dmaven.wagon.http.retryHandler.count=5 -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 -pl ${SERVICE} -am -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine
 ARG SERVICE
